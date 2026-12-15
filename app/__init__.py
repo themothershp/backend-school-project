@@ -1,0 +1,35 @@
+from flask import Flask
+from flask_sqlalchemy import SQLAlchemy
+from flask_migrate import Migrate
+from app.main import main_bp
+from app.config import Config, DevelopmentConfig, TestingConfig, ProductionConfig
+
+db = SQLAlchemy()
+migrate = Migrate()
+
+config_classes = {
+    'dev': DevelopmentConfig,
+    'test': TestingConfig,
+    'prod': ProductionConfig,
+}
+
+def create_app(config_name):
+    app = Flask(__name__)
+
+    config_class = config_classes[config_name]
+    app.config.from_object(config_class)
+
+    db.init_app(app)
+    migrate.init_app(app, db)
+
+    app.register_blueprint(main_bp)
+
+    return app
+
+
+
+
+
+
+
+
