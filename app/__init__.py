@@ -17,6 +17,7 @@ def create_app(config_name):
     app = Flask(__name__)
 
     config_class = config_classes[config_name]
+    from app import models
     app.config.from_object(config_class)
 
     db.init_app(app)
