@@ -1,4 +1,3 @@
-
 from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, request, g, current_app
@@ -17,6 +16,13 @@ def bad_request(message):
         "code": "BAD_REQUEST",
         "message": message
     }), 400
+
+
+def not_found(message):
+    return jsonify({
+        "code": "NOT_FOUND",
+        "message": message
+    }), 404
 
 
 def serialize_datetime(value):
@@ -151,3 +157,13 @@ def list_tasks():
 
     return jsonify([serialize_task(task) for task in tasks]), 200
 
+
+@tasks_bp.route("/tasks/<int:task_id>", methods=["GET"])
+@require_auth
+def get_task(task_id):
+    task = db.session.get(Task, task_id)
+
+    if task is None:
+        return not_found("task not found")
+
+    return jsonify(serialize_task(task)), 200
