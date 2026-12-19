@@ -166,4 +166,142 @@ def get_task(task_id):
     if task is None:
         return not_found("task not found")
 
+    if task.user_id != g.user_id:
+        return not_found("task not found")
+
     return jsonify(serialize_task(task)), 200
+
+
+@tasks_bp.route("/tasks/<int:task_id>", methods=["PATCH"])
+@require_auth
+def update_task(task_id):
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return bad_request("a JSON object is required")
+
+    allowed_fields = {
+        "title",
+        "description",
+        "status",
+        "due_date"
+    }
+
+    if set(data.keys()) - allowed_fields:
+        return bad_request(
+            "only title, description, status and due_date are allowed"
+        )
+
+    updates = {}
+
+    if "title" in data:
+        title = data["title"]
+
+        if not isinstance(title, str) or not title.strip():
+            return bad_request("title must be a non-empty string")
+
+        title = title.strip()
+
+        if len(title) > 120:
+            return bad_request("title must not exceed 120 characters")
+
+        updates["title"] = title
+
+    if "description" in data:
+        description = data["description"]
+
+        if description is not None and not isinstance(description, str):
+            return bad_request("description must be a string or null")
+
+        updates["description"] = description
+
+    if "status" in data:
+        status = data["status"]
+
+        if not isinstance(status, str) or status not in (
+            "pending", "in_progress", "completed"
+        ):
+            return bad_request(
+                "status must be pending, in_progress or completed"
+            )
+
+        updates["status"] = status
+
+    if "due_date" in data:
+        due_date = data["due_date"]
+
+        if due_date is not None:
+            if not isinstance(due_date, str):
+                return bad_request(
+                    "due_date must be an ISO 8601 datetime or null"
+                )
+
+            try:
+                if "T" not in due_date:
+                    raise ValueError("datetime required")
+
+                due_date = datetime.fromisoformat(due_date)
+
+                if due_date.tzinfo is None:
+                    due_date = due_date.replace(tzinfo=timezone.utc)
+
+                due_date = due_date.astimezone(timezone.utc)
+
+            except (ValueError, OverflowError):
+                return bad_request(
+                    "due_date must be a valid ISO 8601 datetime"
+                )
+
+        updates["due_date"] = due_date
+
+    task = db.session.get(Task, task_id)
+
+    if task is None:
+        return not_found("task not found")
+
+    if task.user_id != g.user_id:
+        return not_found("task not found")
+
+    try:
+        for field, value in updates.items():
+            setattr(task, field, value)
+
+        db.session.commit()
+
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception("Failed to update task")
+
+        return jsonify({
+            "code": "INTERNAL_ERROR",
+            "message": "unable to update task"
+        }), 500
+
+    return jsonify(serialize_task(task)), 200
+
+
+@tasks_bp.route("/tasks/<int:task_id>", methods=["DELETE"])
+@require_auth
+def delete_task(task_id):
+    task = db.session.get(Task, task_id)
+
+    if task is None:
+        return not_found("task not found")
+
+    if task.user_id != g.user_id:
+        return not_found("task not found")
+
+    try:
+        db.session.delete(task)
+        db.session.commit()
+
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception("Failed to delete task")
+
+        return jsonify({
+            "code": "INTERNAL_ERROR",
+            "message": "unable to delete task"
+        }), 500
+
+    return "", 204
