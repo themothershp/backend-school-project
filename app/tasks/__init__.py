@@ -151,11 +151,53 @@ def create_task():
 @tasks_bp.route("/tasks", methods=["GET"])
 @require_auth
 def list_tasks():
-    tasks = Task.query.filter(
-        Task.user_id == g.user_id
-    ).all()
+    page_raw = request.args.get("page", "1")
+    per_page_raw = request.args.get("per_page", "10")
 
-    return jsonify([serialize_task(task) for task in tasks]), 200
+    try:
+        page = int(page_raw)
+    except (ValueError, TypeError):
+        return bad_request("page must be a positive integer")
+
+    if page <= 0:
+        return bad_request("page must be a positive integer")
+
+    try:
+        per_page = int(per_page_raw)
+    except (ValueError, TypeError):
+        return bad_request("per_page must be a positive integer")
+
+    if per_page <= 0:
+        return bad_request("per_page must be a positive integer")
+
+    if per_page > 50:
+        return bad_request("per_page must not exceed 50")
+
+    query = Task.query.filter(
+        Task.user_id == g.user_id
+    )
+
+    total = query.count()
+    pages = (total + per_page - 1) // per_page
+    offset = (page - 1) * per_page
+
+    if page > pages:
+        tasks = []
+    else:
+        tasks = (
+            query.order_by(Task.id.asc())
+            .offset(offset)
+            .limit(per_page)
+            .all()
+        )
+
+    return jsonify({
+        "items": [serialize_task(task) for task in tasks],
+        "page": page,
+        "per_page": per_page,
+        "total": total,
+        "pages": pages
+    }), 200
 
 
 @tasks_bp.route("/tasks/<int:task_id>", methods=["GET"])
